@@ -95,6 +95,9 @@
               <h3>{product.name}</h3><p>{product.description}</p>
               <p class="actions">
                 {#if product.repository === "khoist"}<a href="https://khoist.devantler.tech/">{data.text.khoistDocs}<span aria-hidden="true">↗</span></a>{/if}
+                {#if product.repository === "agent-plugins"}
+                  <a href="https://github.com/devantler-tech/agent-plugins/blob/main/docs/installation.md">{data.text.agentPluginsGuide}<span aria-hidden="true">↗</span></a>
+                {/if}
                 <a href={`https://github.com/devantler-tech/${product.repository}`}>{data.text.project}<span class="sr-only">: {product.name}</span><span aria-hidden="true">↗</span></a>
               </p>
               {#if product.terms}<p class="terms">{product.terms}</p>{/if}

@@ -269,20 +269,29 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 	wantStatus(t, statusOf(b.svc), 503, "not ok: order-mail")
 }
 
-// wantMailFault checks the answer, which names only the part that fails, and the log for each time an email has waited.
+// wantMailFault checks the status and log after each wait.
 func wantMailFault(t *testing.T, b *browserFixture, kind, set string, waited map[string]int) {
 	t.Helper()
 	for wait, want := range waited {
 		fixtureExec(t, migrationDB(t), set, wait)
-		logged := keepLog(t)
-		body := "ok"
-		if want == 503 {
-			body = "not ok: customer-mail " + kind
+		wantCustomerMailStatus(t, b.svc, want, kind)
+	}
+}
+
+func wantCustomerMailStatus(t *testing.T, s *Foundation, want int, kind string) {
+	t.Helper()
+	logged := keepLog(t)
+	if want == 200 {
+		wantStatus(t, statusOf(s), want, "ok")
+		if logged.Len() != 0 {
+			t.Fatalf("healthy status logged %q", logged)
 		}
-		wantStatus(t, statusOf(b.svc), want, body)
-		if line := logged.String(); (want == 503) != strings.HasSuffix(line, "portal: status: customer-mail "+kind+"\n") || strings.Contains(line, "@") {
-			t.Fatalf("waiting %s: log %q", wait, line)
-		}
+		return
+	}
+	fault := "customer-mail " + kind
+	wantStatus(t, statusOf(s), want, "not ok: "+fault)
+	if line := logged.String(); !strings.HasSuffix(line, "portal: status: "+fault+"\n") || strings.Count(line, "\n") != 1 || strings.Contains(line, "@") {
+		t.Fatalf("unexpected status log %q", line)
 	}
 }
 
@@ -290,34 +299,56 @@ func TestStatusPageReportsAnInvoiceThatKeepsFailing(t *testing.T) {
 	b, fake := subscribedCardOrder(t)
 	m := mailFixture(t, b)
 	deliverFixtureMail(t, b, m)
-	const settled = `UPDATE portal_order_charges SET settled_at=clock_timestamp()-$1::interval`
-	renewal(t, b, fake, "in_retry", nextMonth())
+	const settled = `UPDATE portal_order_charges SET settled_at=clock_timestamp()-$3::interval WHERE order_id=$1 AND period=$2`
+	period := renewal(t, b, fake, "in_retry", nextMonth())
+	order := orderID(t, b)
+	owner := migrationDB(t)
 	// Not tried yet, for example because card payments are switched off.
-	wantMailFault(t, b, "invoice", settled, map[string]int{"6 minutes": 200})
+	fixtureExec(t, owner, settled, order, period, "6 minutes")
+	wantCustomerMailStatus(t, b.svc, 200, "invoice")
 	m.fail = true
 	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
 		t.Fatal("a refused invoice was not reported")
 	}
-	wantMailFault(t, b, "invoice: mail transport: server unreachable", settled, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
+	const failure = "invoice: mail transport: server unreachable"
+	for _, check := range []struct {
+		wait string
+		want int
+	}{
+		{"4 minutes", 200}, {"6 minutes", 503}, {"23 hours", 503}, {"25 hours", 503},
+	} {
+		t.Run(check.wait, func(t *testing.T) {
+			fixtureExec(t, owner, settled, order, period, check.wait)
+			wantCustomerMailStatus(t, b.svc, check.want, failure)
+		})
+	}
 	// A status server that never sent this invoice reads the same category.
 	replica := &Foundation{pool: b.svc.pool}
-	owner := migrationDB(t)
-	fixtureExec(t, owner, settled, "6 minutes")
-	wantStatus(t, statusOf(replica), 503, "not ok: customer-mail invoice: mail transport: server unreachable")
+	wantCustomerMailStatus(t, replica, 503, failure)
 
-	fixtureExec(t, owner, `UPDATE portal_invoice_mails SET last_failure='',retry_at=clock_timestamp()+interval '1 hour' WHERE state='queued'`)
-	wantStatus(t, statusOf(replica), 503, "not ok: customer-mail invoice: retry scheduled")
-	logged := keepLog(t)
-	fixtureExec(t, owner, `UPDATE portal_invoice_mails SET last_failure='mail transport: fixture@example.invalid',retry_at=clock_timestamp() WHERE state='queued'`)
-	wantStatus(t, statusOf(replica), 503, "not ok: customer-mail invoice: retry due")
-	if !strings.HasSuffix(logged.String(), "portal: status: customer-mail invoice: retry due\n") || strings.Contains(logged.String(), "@") {
-		t.Fatal("status logged a detail outside its fixed categories")
+	fixtureExec(t, owner, `UPDATE portal_invoice_mails SET last_failure='',retry_at=clock_timestamp()+interval '1 hour'
+ WHERE order_id=$1 AND period=$2`, order, period)
+	wantCustomerMailStatus(t, replica, 503, "invoice: retry scheduled")
+	fixtureExec(t, owner, `UPDATE portal_invoice_mails SET last_failure='mail transport: fixture@example.invalid',retry_at=clock_timestamp()
+ WHERE order_id=$1 AND period=$2`, order, period)
+	wantCustomerMailStatus(t, replica, 503, "invoice: retry due")
+
+	const setState = `UPDATE portal_invoice_mails SET state=$3 WHERE order_id=$1 AND period=$2`
+	for _, state := range []string{"declined", "unconfirmed"} {
+		t.Run(state, func(t *testing.T) {
+			fixtureExec(t, owner, setState, order, period, state)
+			wantCustomerMailStatus(t, replica, 200, "invoice")
+			fixtureExec(t, owner, setState, order, period, "queued")
+			wantCustomerMailStatus(t, replica, 503, "invoice: retry due")
+		})
 	}
 
 	m.fail = false
-	retryInvoicesNow(t)
 	deliverFixtureMail(t, b, m)
-	wantMailFault(t, b, "invoice", settled, map[string]int{"6 minutes": 200})
+	if state := invoiceMailState(t, b, period); state != "sent" {
+		t.Fatalf("invoice state %q, want sent", state)
+	}
+	wantCustomerMailStatus(t, replica, 200, "invoice")
 }
 
 func TestStatusPageReportsAnOfferEmailThatKeepsFailing(t *testing.T) {

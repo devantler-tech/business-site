@@ -15,6 +15,7 @@ export const portfolioText = {
     wider: 'Udforsk resten af mit offentlige arbejde',
     project: 'Se koden',
     khoistDocs: 'Læs vejledningen (engelsk)',
+    agentPluginsGuide: 'Læs installationsvejledningen',
     sponsor: 'Støt vores arbejde på GitHub'
   },
   en: {
@@ -28,6 +29,7 @@ export const portfolioText = {
     wider: 'Explore the rest of my public work',
     project: 'See the code',
     khoistDocs: 'Read the guides',
+    agentPluginsGuide: 'Read the installation guide',
     sponsor: 'Sponsor our work on GitHub'
   }
 } as const

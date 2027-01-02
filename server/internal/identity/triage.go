@@ -839,7 +839,7 @@ type triagePageData struct {
 	FilterUnavailable bool
 	SignUpOpen        bool
 	Payments          []paymentAttention
-	FailingMail       []mailAttention      // on the request list
+	MailAttention     mailAttentionList    // on the request list
 	CodeAttention     []codeAttention      // on the request list
 	ContentAttention  []codeAttention      // stopped projects without an answer about their records
 	WebsiteAlerts     []hostedWebsite      // on the request list
@@ -899,6 +899,10 @@ type triagePageData struct {
 	HostingPeriodID      string
 	HostingPeriods       []hostingPeriod
 	MoreHosting          bool
+}
+
+func (p triagePageData) MailProblem(kind string) string {
+	return p.Words(mailProblem(kind))
 }
 
 func (p triagePageData) CanEditOffer() bool {
