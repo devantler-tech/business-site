@@ -9,7 +9,6 @@ import { publicStarSnapshot, selectPublicTools } from "../../src/data/public-pro
 
 const enabled = outputEnabled(process.argv[2]);
 const inquiryAddress = "ned@devantler.tech";
-const agentPluginsSetupEnabled = process.env.FEATURE_AGENT_PLUGINS_SETUP === "true";
 const agentPluginsRepo = "https://github.com/devantler-tech/agent-plugins";
 const agentPluginsSetupUrl = `${agentPluginsRepo}/blob/main/docs/installation.md`;
 // KSail is the main product and leads the page. The other tools follow their stars.
@@ -105,22 +104,20 @@ for (const locale of ["en", "da"]) {
     const linksTo = url => pluginLinks.filter(link => link.attrs.some(({ name, value }) => name === "href" && value === url));
     assert.equal(linksTo(agentPluginsRepo).length, 1, "the Agent Plugins card always links to its source");
     const setupLinks = linksTo(agentPluginsSetupUrl);
-    assert.equal(setupLinks.length, agentPluginsSetupEnabled ? 1 : 0, "the Agent Plugins installation link follows its own release flag");
+    assert.equal(setupLinks.length, 1, "the Agent Plugins card has one installation guide link");
     const agentPluginsText = readerText(serialize(agentPlugins));
     for (const assistant of ["VS Code", "GitHub Copilot CLI", "Claude Code", "Codex"]) {
-      assert.equal(agentPluginsText.includes(assistant), agentPluginsSetupEnabled, `the setup release controls whether the card names ${assistant}`);
+      assert.ok(agentPluginsText.includes(assistant), `the Agent Plugins card lists ${assistant}`);
     }
-    if (agentPluginsSetupEnabled) {
-      const [setupLink] = setupLinks;
-      const label = locale === "da" ? "Læs installationsvejledningen" : "Read the installation guide";
-      assert.equal(readerText(serialize(setupLink)).replace(/ ?↗$/, ""), label, "the installation action uses the visitor's language");
-      // Exempt only the verified href. Every other occurrence remains subject to the page guard.
-      const href = setupLink.sourceCodeLocation?.attrs?.href;
-      assert.ok(href, "the installation link has an authored href");
-      htmlWithoutSetupHref = html.slice(0, href.startOffset) + html.slice(href.endOffset);
-    }
+    const [setupLink] = setupLinks;
+    const label = locale === "da" ? "Læs installationsvejledningen" : "Read the installation guide";
+    assert.equal(readerText(serialize(setupLink)).replace(/ ?↗$/, ""), label, "the installation action uses the visitor's language");
+    // Exempt only the verified href. Every other occurrence remains subject to the page guard.
+    const href = setupLink.sourceCodeLocation?.attrs?.href;
+    assert.ok(href, "the installation link has an authored href");
+    htmlWithoutSetupHref = html.slice(0, href.startOffset) + html.slice(href.endOffset);
   }
-  assert.doesNotMatch(htmlWithoutSetupHref, /github\.com\/[^"]+\/blob\//, "only the released installation link can point to a GitHub file");
+  assert.doesNotMatch(htmlWithoutSetupHref, /github\.com\/[^"]+\/blob\//, "only the Agent Plugins installation link can point to a GitHub file");
 
   const featuredWork = elementsIn(document, "section").find(section => section.attrs.some(({ name, value }) => name === "aria-labelledby" && value === "family-title"));
   assert.ok(featuredWork, "Projects has a featured work section");
