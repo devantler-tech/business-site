@@ -213,6 +213,14 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 			http.Redirect(w, r, "/three-hops", http.StatusFound)
 		case "/away":
 			http.Redirect(w, r, refused.URL+"/file", http.StatusFound)
+		case "/stored":
+			http.Redirect(w, r, "https://stripe-upload-api.s3.us-west-1.amazonaws.com/file", http.StatusFound)
+		case "/stored-open":
+			http.Redirect(w, r, "http://stripe-upload-api.s3.us-west-1.amazonaws.com/file", http.StatusFound)
+		case "/stored-port":
+			http.Redirect(w, r, "https://stripe-upload-api.s3.us-west-1.amazonaws.com:8443/file", http.StatusFound)
+		case "/other-store":
+			http.Redirect(w, r, "https://someone-else.s3.us-west-1.amazonaws.com/file", http.StatusFound)
 		case "/page":
 			_, _ = w.Write([]byte("<html></html>"))
 		case "/large":
@@ -222,7 +230,19 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	c, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+	// Requests to Amazon's storage end up at the test server, so only the portal's own rule
+	// can refuse them.
+	storage := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Referer") != "" {
+			t.Error("the invoice link was passed on to the next host")
+		}
+		if strings.HasSuffix(r.URL.Hostname(), ".amazonaws.com") {
+			r = r.Clone(r.Context())
+			r.URL.Scheme, r.URL.Host, r.Host = "http", strings.TrimPrefix(server.URL, "http://"), ""
+		}
+		return server.Client().Transport.RoundTrip(r)
+	})
+	c, err := New(server.URL, "rk_test_fixture", storage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +255,10 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 		"/three-hops":   {nil, 4},
 		"/beyond-limit": {FileError("redirect limit reached"), 4},
 		"/away":         {FileError("redirect destination refused"), 1},
+		"/stored":       {nil, 2},
+		"/stored-open":  {FileError("redirect destination refused"), 1},
+		"/stored-port":  {FileError("redirect destination refused"), 1},
+		"/other-store":  {FileError("redirect destination refused"), 1},
 		"/page":         {FileError("invalid"), 1},
 		"/large":        {FileError("invalid"), 1},
 		"/gone":         {FileError("refused"), 1},
@@ -251,7 +275,7 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 	if got := refusedRequests.Load(); got != 0 {
 		t.Errorf("sent %d requests to the disallowed destination", got)
 	}
-	for _, link := range []string{"", "https://pay.stripe.com.example.invalid/x", "http://pay.stripe.com/x", "https://user@pay.stripe.com/x"} {
+	for _, link := range []string{"", "https://pay.stripe.com.example.invalid/x", "http://pay.stripe.com/x", "https://user@pay.stripe.com/x", "https://stripe-upload-api.s3.us-west-1.amazonaws.com/x"} {
 		if _, err := c.InvoicePDF(t.Context(), Invoice{PDF: link}); err == nil || OwnURL(link) {
 			t.Errorf("%q was accepted", link)
 		}
@@ -333,3 +357,7 @@ func TestCancelAcceptsASubscriptionThatHasAlreadyEnded(t *testing.T) {
 		}
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

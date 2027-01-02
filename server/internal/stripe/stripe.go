@@ -357,13 +357,22 @@ func OwnURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(u.Hostname(), ".stripe.com")
 }
 
+// fileStore is the storage Stripe keeps finished invoice files in. Its links come from
+// Stripe's answers only, so it is a place to be sent to and never one to start from.
+// Any other name at the storage provider can belong to anyone.
+const fileStore = "stripe-upload-api.s3.us-west-1.amazonaws.com"
+
+func ownFileStore(u *url.URL) bool {
+	return u.Scheme == "https" && u.User == nil && u.Host == fileStore
+}
+
 // FileError says in fixed words why an invoice file could not be read.
 type FileError string
 
 func (e FileError) Error() string { return "stripe: invoice file " + string(e) }
 
 // InvoicePDF downloads a finalized invoice. The link carries its own access, so
-// the API key is never sent with it, and only Stripe's own hosts are followed.
+// the API key is never sent with it, and only Stripe's own hosts and file storage are followed.
 func (c *Client) InvoicePDF(ctx context.Context, invoice Invoice) ([]byte, error) {
 	allowed := func(u *url.URL) bool { return OwnURL(u.String()) || strings.HasPrefix(u.String(), c.baseURL+"/") }
 	u, err := url.Parse(invoice.PDF)
@@ -379,9 +388,11 @@ func (c *Client) InvoicePDF(ctx context.Context, invoice Invoice) ([]byte, error
 		if len(via) > 3 {
 			return FileError("redirect limit reached")
 		}
-		if !allowed(next.URL) {
+		if !allowed(next.URL) && !ownFileStore(next.URL) {
 			return FileError("redirect destination refused")
 		}
+		// The link opens the invoice by itself, so the next host doesn't get to see it.
+		next.Header.Del("Referer")
 		return nil
 	}
 	resp, err := files.Do(req)
