@@ -312,12 +312,19 @@ func TestCustomerSuggestsApplicationFileFieldsFromTheSelectedRepository(t *testi
 	}
 }
 
-func TestRepositoryFileSuggestionsCanBeUnavailable(t *testing.T) {
+// connectedRepositoryFixture is a repositoriesFixture where ada has connected the example repository.
+func connectedRepositoryFixture(t *testing.T) (*browserFixture, *fakeRepositories) {
+	t.Helper()
 	b, fake := repositoriesFixture(t)
 	ada := authenticateExistingMember(t, b, "ada")
 	if err := b.svc.connectRepository(t.Context(), ada, "client-ada", exampleRepository); err != nil {
 		t.Fatal(err)
 	}
+	return b, fake
+}
+
+func TestRepositoryFileSuggestionsCanBeUnavailable(t *testing.T) {
+	b, fake := connectedRepositoryFixture(t)
 	for _, trial := range []struct {
 		name     string
 		metadata repository.Metadata

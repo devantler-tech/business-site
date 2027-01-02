@@ -13,11 +13,7 @@ import (
 )
 
 func TestRepositoryRequestPreview(t *testing.T) {
-	b, fake := repositoriesFixture(t)
-	ada := authenticateExistingMember(t, b, "ada")
-	if err := b.svc.connectRepository(t.Context(), ada, "client-ada", exampleRepository); err != nil {
-		t.Fatal(err)
-	}
+	b, fake := connectedRepositoryFixture(t)
 	const path = repositoriesPath + "/request-preview"
 	form := url.Values{"repository": {"31"}, "lang": {"en"}, "csrf_token": {b.csrf(repositoriesPath + "?lang=en")}}
 	flags := []string{"portal-identity", "portal-repositories", "portal-requests"}
