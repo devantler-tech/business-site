@@ -3,14 +3,14 @@ import test from 'node:test'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { danishJournalFeed } from '../../src/data/danish-journal-feed.mjs'
 
-test('the Danish feed is absent with no published Danish articles', () => {
+void test('the Danish feed is absent with no published Danish articles', () => {
   assert.equal(danishJournalFeed([]), null)
 })
 
-test('feed readers see the Danish summaries, publication times and permanent article URLs', () => {
+void test('feed readers see the Danish summaries, publication times and permanent article URLs', () => {
   const posts = [
     { title: 'Hjemmesider & webapps', description: 'En løsning til dig, der vælger mellem "byg selv" og køb.', date: '2027-01-26T06:00:00.000Z', href: 'https://devantler.tech/da/blog/webapps/' },
-    { title: 'Sådan får du et overblik', description: 'Overblik over <projektet> og dine ønsker.', date: '2027-01-19T06:00:00.000Z', href: 'https://devantler.tech/da/blog/overblik/' }
+    { title: 'Find det, du skal bruge', description: 'Find <prisen> her.', date: '2027-01-19T06:00:00.000Z', href: 'https://devantler.tech/da/blog/prisen/' }
   ]
   const xml = danishJournalFeed(posts)
   assert.ok(xml)
