@@ -29,7 +29,8 @@ The public application retains English/Danish Home, About and Projects, all Engl
 articles, three main archive pages, complete topic/author archives,
 RSS, CV/thesis downloads, sitemap, robots, sharing images and the Devantler Tech logo favicon.
 Historical project redirects and the retired-guide redirects in `src/retired-guides.ts` preserve
-heading fragments and native continuation links. Do not invent Danish articles or feeds.
+heading fragments and native continuation links. The Danish Journal and its RSS feed list only
+published articles with an authored Danish version.
 
 The maintained content remains under `src/content/docs/`. `src/data/build-content.mjs`
 compiles Markdown with Satteri, YAML metadata and Expressive Code, resolves local images with

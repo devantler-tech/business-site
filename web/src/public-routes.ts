@@ -2,6 +2,7 @@ import { danishListPaths, danishPosts, journalPaths } from '../../src/data/journ
 import { readingPaths } from '../../src/data/journal-reading.mjs'
 import { coachPageFrom, isVisible, websiteCheckFrom } from '../../src/data/schedule.mjs'
 import { retiredGuidePaths } from './retired-guides.ts'
+import { journalFeedPath } from '../../src/components/business/journal-config.js'
 
 /** Independent, default-off business release settings remain strict. */
 export function parseBooleanRelease (value: string | undefined): boolean {
@@ -91,8 +92,8 @@ export function hostingOfferReleased (identity?: string, offer?: string, website
 export const indexNowKey = 'devantler-tech-indexnow'
 const indexNowRoute = `/${indexNowKey}.txt` as const
 
-/** Danish versions of posts and their list. Their pages appear together with the English posts. */
-const danishPostRoutes = ['/da/blog', '/da/blog/[slug]']
+/** The Danish Journal, its articles and its feed appear once there are public Danish posts. */
+const danishPostRoutes = ['/da/blog', '/da/blog/[slug]', journalFeedPath.da]
 
 /** Svelte owns every public route in every build. */
 export function frontendEntries (identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string, website?: string, coachingCase?: string, hosting?: string, example?: string): Array<`/${string}`> {
@@ -108,7 +109,8 @@ export function frontendEntries (identity?: string, offer?: string, integration?
     ...(coachPageReleased(identity, offer, website, coachingCase) ? coachPageEntries : []),
     ...(hostingOfferReleased(identity, offer, website, hosting) ? hostingOfferEntries : []),
     ...(parseBooleanRelease(indexNow) ? [indexNowRoute] : []),
-    '/projects/active/', '/projects/completed/', ...retiredGuidePaths, '/blog/rss.xml',
+    '/projects/active/', '/projects/completed/', ...retiredGuidePaths, journalFeedPath.en,
+    ...(danishPosts().length ? [journalFeedPath.da] : []),
     '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt', '/schemas/devantler-tech.schema.json',
     ...journalPaths() as Array<`/${string}`>, ...danishListPaths() as Array<`/${string}`>, ...readingPaths() as Array<`/${string}`>
   ]

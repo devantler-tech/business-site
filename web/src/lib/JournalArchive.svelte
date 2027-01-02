@@ -5,7 +5,7 @@
   import covers from "virtual:journal-covers";
   import { getContext } from "svelte";
   import { businessFrameContext, type BusinessFrame } from "./business-frame";
-  import { danishJournal, journalReading } from "../../../src/components/business/journal-config.js";
+  import { danishJournal, journalConfig, journalFeedPath, journalReading } from "../../../src/components/business/journal-config.js";
   import type { load } from "../routes/blog/[[page]]/+page.server";
   type Archive = Omit<Extract<ReturnType<typeof load>, {kind:"archive"}>, "kind">;
   let { data, locale = "en" }: { data:Omit<Archive, "browse"> & { browse?:Archive["browse"] }; locale?:"en"|"da" } = $props();
@@ -22,19 +22,19 @@
 </script>
 
 <svelte:head>
-  <link rel="alternate" type="application/rss+xml" title="Devantler Tech Journal" href="/blog/rss.xml" />
+  <link rel="alternate" type="application/rss+xml" title={journalConfig.title} href={journalFeedPath[locale]} />
   <script src={navigation}></script>
 </svelte:head>
 
 <Shell {locale} {translated} title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug} listed={data.listed}>
   <main id="main" tabindex="-1" class="container journal">
-    <nav class="wayfinding" aria-label={journalReading[locale].navigation}><a href="/blog/">{danish ? journalReading.da.others : journalReading.en.articles}</a><a href="/blog/rss.xml">{journalReading[locale].feed}</a></nav>
+    <nav class="wayfinding" aria-label={journalReading[locale].navigation}><a href="/blog/">{danish ? journalReading.da.others : journalReading.en.articles}</a><a href={journalFeedPath[locale]}>{journalReading[locale].feed}</a></nav>
     <header class="intro"><h1>{data.heading}</h1><p>{data.intro}</p></header>
     {#if data.browse}<details class="browse"><summary>Browse the Journal</summary><div>
       <a href="/blog/">All posts</a>
       <section class="browse-group" aria-labelledby="recent-posts"><h2 id="recent-posts">Recent posts</h2><ul>{#each data.browse.recent as post}<li><a href={post.href}>{post.title}</a></li>{/each}</ul></section>
       <section class="browse-group" aria-labelledby="journal-tags"><h2 id="journal-tags">Tags</h2><ul>{#each data.browse.tags as tag}<li><a href={tag.href}>{tag.label} ({tag.count})</a></li>{/each}</ul></section>
-      <a href="/blog/rss.xml">RSS</a>
+      <a href={journalFeedPath[locale]}>RSS</a>
       {#each data.authors as author}<p><a href={author.path}>Articles by {author.label}</a></p>{/each}
     </div></details>{/if}
     <section class="posts" aria-label={danish ? danishJournal.list : "Journal articles"}>

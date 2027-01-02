@@ -87,7 +87,7 @@ export function checkScheduled(site, posts, at) {
       const pages = [`blog/${id}/index.html`, ...(danishTitle ? [`da/blog/${id}/index.html`] : [])];
       if (folder >= folderOf(from)) {
         for (const page of pages) assert.ok(own.includes(page), `${label} lacks the ${page.startsWith("da/") ? "Danish version of the " : ""}post ${id}`);
-        if (danishTitle && folder === folderOf(from)) for (const name of ["sitemap-0.xml", "da/blog/index.html"]) {
+        if (danishTitle && folder === folderOf(from)) for (const name of ["sitemap-0.xml", "da/blog/index.html", "da/blog/rss.xml"]) {
           assert.ok(own.includes(name) && readFileSync(join(root, name)).includes(`/da/blog/${id}/`), `${label}: ${name} does not name the Danish version of the post ${id}`);
         }
         if (folder === folderOf(from)) for (const name of ["blog/index.html", "blog/rss.xml", "sitemap-0.xml"]) {

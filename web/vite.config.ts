@@ -10,6 +10,7 @@ import { frontendEntries, checkUnseenRoutes } from './src/public-routes.ts'
 import { danishPosts, readJournal, journalArchives } from '../src/data/journal.mjs'
 import { readingPaths, readReadingReference } from '../src/data/journal-reading.mjs'
 import { readJournalFeedReference } from '../src/data/journal-feed-reference.mjs'
+import { danishJournalFeed } from '../src/data/danish-journal-feed.mjs'
 import { readPublicDiscoveryReference } from '../src/data/public-discovery-reference.mjs'
 import { writeDiscovery } from './discovery.mjs'
 import { writeNotFoundPages } from './not-found.ts'
@@ -40,7 +41,7 @@ export default defineConfig(({ mode }) => ({
           response.end(Buffer.from(asset.source, 'base64'))
         })
       },
-      resolveId (id) { if (['virtual:journal', 'virtual:journal-archives', 'virtual:journal-danish', 'virtual:journal-covers', 'virtual:journal-reading', 'virtual:journal-feed', 'virtual:business-sharing', 'virtual:public-discovery'].includes(id)) return `\0${id}` },
+      resolveId (id) { if (['virtual:journal', 'virtual:journal-archives', 'virtual:journal-danish', 'virtual:journal-covers', 'virtual:journal-reading', 'virtual:journal-feed', 'virtual:danish-journal-feed', 'virtual:business-sharing', 'virtual:public-discovery'].includes(id)) return `\0${id}` },
       load (id) {
         if (id === '\0virtual:business-sharing') return `export default ${JSON.stringify(readPublicDiscoveryReference().sharingImage)};`
         if (id === '\0virtual:public-discovery') return `export default ${JSON.stringify(readPublicDiscoveryReference().assets)};`
@@ -48,6 +49,7 @@ export default defineConfig(({ mode }) => ({
           const reference = readJournalFeedReference() as { xml: string, assets: unknown } | null
           return `export default ${JSON.stringify(reference === null ? null : { xml: reference.xml, assets: reference.assets })};`
         }
+        if (id === '\0virtual:danish-journal-feed') return `export default ${JSON.stringify(danishJournalFeed(danishPosts()))};`
         if (id === '\0virtual:journal-covers') {
           // Only covers of posts in this build: a scheduled post's cover must not be published early.
           const covers = [...new Set(readJournal().map(post => post.cover))]

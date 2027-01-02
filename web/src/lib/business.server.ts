@@ -19,6 +19,7 @@ const copy = createBusinessCopy(FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY)
 
 export const business = {
   companyEnabled: FEATURE_COMPANY_IDENTITY,
+  danishJournal: danish.length > 0,
   coachingCaseEnabled: FEATURE_COACHING_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
   // Statistics run only beside the privacy notice that describes them, which follows company identity.
   statisticsEnabled: FEATURE_VISITOR_STATISTICS && FEATURE_COMPANY_IDENTITY,
@@ -75,7 +76,7 @@ export function businessFrame (locale: 'en' | 'da'): BusinessFrame {
       ...(business.hostingOfferEnabled ? ['hosting' as const] : [])
     ],
     allOffers: business.websiteOfferEnabled && business.webAppOfferEnabled && business.integrationOfferEnabled,
-    danishJournal: danish.length > 0,
+    danishJournal: business.danishJournal,
     footer: {
       identity: t.footerIdentity,
       note: t.footer,

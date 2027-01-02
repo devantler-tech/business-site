@@ -188,7 +188,7 @@ if (enabled) {
   const dirs = await readdir(new URL("blog/", candidate), { withFileTypes: true });
   assert.deepEqual(dirs.filter(entry => entry.isDirectory()).map(entry => entry.name).sort(), [...paths.slice(1).map(path => path.split("/")[1]), "tags", "authors", ...readings.filter(path => !isDanish(path)).map(path => path.split("/")[2])].sort(), "only reviewed archives and every authored reading route enter the candidate");
   const danish = readings.filter(isDanish).map(path => path.split("/")[3]);
-  if (danish.length) assert.deepEqual((await readdir(new URL("da/blog/", candidate))).sort(), [...danish, "__data.json", "index.html"].sort(), "every visible Danish version enters the candidate, with their list");
+  if (danish.length) assert.deepEqual((await readdir(new URL("da/blog/", candidate))).sort(), [...danish, "__data.json", "index.html", "rss.xml"].sort(), "every visible Danish version enters the candidate, with its list and feed");
   else await assert.rejects(readdir(new URL("da/blog/", candidate)), { code: "ENOENT" }, "a Danish version stays out until its English post is visible");
   await checkDanishList();
   for (const kind of ["tags", "authors"]) {

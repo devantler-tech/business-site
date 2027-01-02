@@ -13,7 +13,8 @@ for(const path of [...journalPaths(),...readingPaths()]) {
   const html=readFileSync(join(root,path,"index.html"),"utf8");
   const nodes=walk(parse(html));
   assert.equal(nodes.filter(node=>node.tagName==="h1").length,1, path+": one page heading");
-  assert.ok(nodes.some(node=>node.tagName==="a"&&attr(node,"href")==="/blog/rss.xml"), path+": visible RSS journey");
+  const feed=isDanish(path)?"/da/blog/rss.xml":"/blog/rss.xml";
+  assert.ok(nodes.some(node=>node.tagName==="a"&&attr(node,"href")===feed), path+": visible RSS journey");
   assert.ok(nodes.some(node=>attr(node,"data-business-footer")!==undefined), path+": shared business frame");
   const cards=nodes.filter(node=>hasClass(node,"sl-blog-preview"));
   if(readingPaths().includes(path)) {

@@ -5,6 +5,7 @@
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
   import { withdrawalCopy, linkedInUrl } from "../../../../src/components/business/business-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
+  import { journalConfig, journalFeedPath } from "../../../../src/components/business/journal-config.js";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
   import { lowerFirst } from "../../../../src/components/business/business-copy";
   import copyScript from "#lib/copy-address.js?url";
@@ -31,8 +32,8 @@
 </script>
 
 <svelte:head>
-  <link rel="alternate" type="application/rss+xml" href="/blog/rss.xml"
-    title={data.locale === "da" ? "Devantler Tech Journal (engelsk)" : "Devantler Tech Journal"} />
+  <link rel="alternate" type="application/rss+xml" href={journalFeedPath[data.danishJournal ? "da" : "en"]}
+    title={data.locale === "en" ? journalConfig.title : `${journalConfig.title} (${data.danishJournal ? "dansk" : "engelsk"})`} />
   {@html `<script type="application/ld+json">${structuredData}</script>`}
   {#if data.contactEmail}<script type="module" src={copyScript}></script>{/if}
 </svelte:head>

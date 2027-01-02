@@ -24,6 +24,7 @@ export const load = (({ params }) => {
   const email = business.companyEnabled ? companyFacts().email : undefined
   return {
     locale,
+    danishJournal: locale === 'da' && business.danishJournal,
     title: t.title.replace(/ \| Devantler Tech$/, ''),
     description: t.description,
     home: {
