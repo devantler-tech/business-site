@@ -215,6 +215,9 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 	if submitted != nil {
 		page.websiteMaterials, page.Revision = *submitted, revision
 	}
+	if problem == "changed" {
+		page.UnsentTexts = b.unsentTexts(r)
+	}
 	page.Saved = status == http.StatusOK && r.URL.Query().Get("saved") == "1" && page.Revision != ""
 	var document bytes.Buffer
 	if b.templates().ExecuteTemplate(&document, "website-materials.html", page) != nil || !b.foundation.websiteMaterialsReady(ctx) {

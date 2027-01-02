@@ -10,6 +10,7 @@
   <p role="alert" class="form-error">{{if eq .Lang "da"}}Teksterne blev ikke gemt. Tjek, at hvert felt højst har 1.000 tegn, og prøv igen.{{else}}Your text was not saved. Check that each field has no more than 1,000 characters, then try again.{{end}}</p>
   {{else if eq .Problem "changed"}}
   <p role="alert" class="form-error">{{if eq .Lang "da"}}Teksterne er blevet ændret i mellemtiden. Læs de nyeste tekster nedenfor, før du gemmer igen.{{else}}The text changed while this page was open. Review the current text below before saving again.{{end}}</p>
+  {{template "unsent-texts" .}}
   {{else if .Saved}}
   <p role="status" class="form-saved">{{if eq .Lang "da"}}Dine tekster er gemt.{{else}}Your text was saved.{{end}}</p>
   {{end}}

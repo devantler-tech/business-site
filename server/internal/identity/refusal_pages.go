@@ -105,7 +105,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 }
 
 // customerTextFields are the customer form fields that take time to write.
-var customerTextFields = []string{"title", "brief", "current", "keep", "reason", "details", "title-da", "text-da", "title-en", "text-en"}
+var customerTextFields = []string{"title", "brief", "current", "keep", "reason", "details", "title-da", "text-da", "title-en", "text-en", "business", "services", "contact", "other"}
 
 // unsentTexts returns what a customer wrote in a refused form. A sign-in lasts 30
 // minutes, and a form sent after that would otherwise lose the text. Only the
