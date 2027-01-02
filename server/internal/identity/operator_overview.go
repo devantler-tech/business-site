@@ -17,7 +17,7 @@ func (s *Foundation) loadInboxAttention(ctx context.Context, p Principal, d *tri
 			return err
 		}
 	}
-	if d.FailingMail, err = s.readMailAttention(ctx, p); err != nil {
+	if d.MailAttention, err = s.readMailAttention(ctx, p); err != nil {
 		return err
 	}
 	if d.CodeAttention, err = s.readCodeAttention(ctx, p); err != nil {
@@ -278,7 +278,7 @@ func (d *pageData) urgentTasks(alerts triagePageData) {
 		en, da := mailProblem(mail.Kind)
 		d.task(mail.Name, path, en, da, "Check address", "Tjek adresse")
 	}
-	for _, mail := range alerts.FailingMail {
+	for _, mail := range alerts.MailAttention {
 		en, da := mailProblem(mail.Kind)
 		d.task("", "", en, da, "Check project", "Tjek projekt")
 		d.OperatorTasks[len(d.OperatorTasks)-1].Request = mail.Request
@@ -323,7 +323,7 @@ func mailProblem(kind string) (string, string) {
 	switch kind {
 	case "invoice":
 		return "The invoice email did not arrive.", "E-mailen med fakturaen kom ikke frem."
-	case "invoice-file":
+	case invoiceFileAttentionKind:
 		return "The invoice email went out without the PDF.", "E-mailen med fakturaen blev sendt uden PDF."
 	}
 	return "An email did not arrive.", "En e-mail kom ikke frem."

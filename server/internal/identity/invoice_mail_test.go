@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words mailen
+
 import (
 	"context"
 	"errors"
@@ -314,14 +316,25 @@ func TestInvoiceMailGoesOutWithoutAFileThatKeepsFailing(t *testing.T) {
 			t.Errorf("the email lacks %q", want)
 		}
 	}
-	const notice = "The invoice email went out without the PDF."
+	notices := map[string]string{
+		"en": "The invoice email went out without the PDF.",
+		"da": "E-mailen med fakturaen blev sendt uden PDF.",
+	}
 	triageSignIn(t, b, "file-operator", "file-operator-key", "operator")
-	if !strings.Contains(operatorInbox(t, b, "en"), notice) {
-		t.Error("the operator does not see that the file was missing")
+	for lang, notice := range notices {
+		page := operatorInbox(t, b, lang)
+		if !strings.Contains(page, notice) {
+			t.Errorf("%s: the operator does not see that the file was missing", lang)
+		}
+		if strings.Contains(page, `id="mail-attention-title"`) {
+			t.Errorf("%s: the sent invoice email was listed with undelivered mail", lang)
+		}
 	}
 	fixtureExec(t, migrationDB(t), `UPDATE portal_invoice_mails SET updated_at=updated_at-interval '8 days'`)
-	if strings.Contains(operatorInbox(t, b, "en"), notice) {
-		t.Error("the notice never ends")
+	for lang, notice := range notices {
+		if strings.Contains(operatorInbox(t, b, lang), notice) {
+			t.Errorf("%s: the notice remains after a week", lang)
+		}
 	}
 }
 

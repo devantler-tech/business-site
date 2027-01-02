@@ -6,10 +6,31 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// mailAttention is an email about an offer, an order or a project that keeps failing, for example because the
-// customer's address cannot receive it. The portal goes on trying.
+const invoiceFileAttentionKind = "invoice-file"
+
+// mailAttention is a customer email that keeps failing or an invoice email sent without its PDF.
 type mailAttention struct {
 	Request, Title, Kind string
+}
+
+type mailAttentionList []mailAttention
+
+func (mails mailAttentionList) Undelivered() []mailAttention {
+	return mails.filterByMissingPDF(false)
+}
+
+func (mails mailAttentionList) SentWithoutPDF() []mailAttention {
+	return mails.filterByMissingPDF(true)
+}
+
+func (mails mailAttentionList) filterByMissingPDF(missingPDF bool) []mailAttention {
+	var matches []mailAttention
+	for _, mail := range mails {
+		if (mail.Kind == invoiceFileAttentionKind) == missingPDF {
+			matches = append(matches, mail)
+		}
+	}
+	return matches
 }
 
 // mailAttentionRows leaves out the first two attempts, so a short outage shows nothing.
@@ -36,8 +57,8 @@ SELECT l.request_id,` + requestCurrentTitle + `,l.kind
  WHERE EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
  ORDER BY l.since,l.request_id COLLATE "C",l.kind`
 
-// readMailAttention lists the emails that do not reach customers.
-func (s *Foundation) readMailAttention(ctx context.Context, p Principal) ([]mailAttention, error) {
+// readMailAttention lists customer email issues for the operator inbox and Overview.
+func (s *Foundation) readMailAttention(ctx context.Context, p Principal) (mailAttentionList, error) {
 	if err := s.triageOperator(ctx, p); err != nil {
 		return nil, err
 	}
