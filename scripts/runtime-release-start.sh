@@ -57,11 +57,11 @@ read_platform() {
 # Runs the filter on a run list. While GitHub starts a run, its count and its
 # list can differ for a moment, so read an unclear list twice more.
 read_runs() {
-  local status="$1" filter="$2" try answer
+  local turn="$1" filter="$2" try answer
   shift 2
   for try in 1 2 3; do
     ((try == 1)) || sleep 3
-    if answer="$("$@" | jq -ser --arg status "$status" "$filter")"; then
+    if answer="$("$@" | jq -ser --arg turn "$turn" "$filter")"; then
       echo "$answer"
       return
     fi
@@ -103,7 +103,7 @@ report_platform_wait() {
 }
 
 check_production_lane() {
-  local state size status busy filter ci_run_id="${1:-}"
+  local state size turn event busy filter ci_run_id="${1:-}"
   if ! state="$(read_platform issues/9008 | jq -ser '
     select(length==1) | .[0] | select(.number==9008 and (has("pull_request")|not)) | .state
     | select(.=="open" or .=="closed")')"; then
@@ -132,18 +132,24 @@ check_production_lane() {
 
   # A deploy or heal can outlive the queue entry that started it. The standalone
   # deploy and recovery workflows also take production turns outside the queue.
-  # shellcheck disable=SC2016 # $status belongs to jq
+  # Ask only for the workflows that take a turn, and for their newest 100 runs (at
+  # least two days of turns, so a run that was started again is seen too) in any
+  # state. Active runs of all workflows, listed by state, change while a pull
+  # request starts its checks, and then GitHub's count and list disagree.
+  # shellcheck disable=SC2016 # $turn, $workflow and $event belong to jq
   filter='
-      select(length==1) | .[0]
-      | select((.workflow_runs|type)=="array" and .total_count==(.workflow_runs|length)
-        and all(.workflow_runs[]; .status==$status and (.path|type)=="string" and (.event|type)=="string"))
-      | any(.workflow_runs[];
-          (.path==".github/workflows/ci.yaml" and .event=="merge_group") or
-          (.path==".github/workflows/validate-main.yaml" and .event=="push") or
-          (.path|IN(".github/workflows/cd.yaml", ".github/workflows/restore-stranded-prod.yaml", ".github/workflows/dr-rebuild.yaml")))
+      ($turn|split(":")) as [$workflow,$event]
+      | select(length==1) | .[0]
+      | select((.workflow_runs|type)=="array" and (.total_count|type)=="number"
+        and (.workflow_runs|length)==([.total_count,100]|min)
+        and all(.workflow_runs[]; .path==".github/workflows/"+$workflow and (.status|type)=="string"
+          and ($event=="" or .event==$event)))
+      | any(.workflow_runs[]; .status!="completed")
       | tostring'
-  for status in queued in_progress requested waiting pending; do
-    if ! busy="$(read_runs "$status" "$filter" read_platform "actions/runs?status=$status&per_page=100")"; then
+  for turn in ci.yaml:merge_group validate-main.yaml:push cd.yaml: restore-stranded-prod.yaml: dr-rebuild.yaml:; do
+    event="${turn#*:}"
+    if ! busy="$(read_runs "$turn" "$filter" \
+      read_platform "actions/workflows/${turn%%:*}/runs?per_page=100${event:+&event=$event}")"; then
       production_wait 'Platform deployment status is unreadable'
       return
     fi
@@ -174,7 +180,7 @@ require_on_main() {
 # never hold up a version that is ready, or a person who starts a release.
 give_way() {
   local busy
-  busy="$(read_runs pending '
+  busy="$(read_runs '' '
       select(length==1) | .[0]
       | select((.workflow_runs|type)=="array" and .total_count==(.workflow_runs|length))
       | any(.workflow_runs[];
