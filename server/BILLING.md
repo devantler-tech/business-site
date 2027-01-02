@@ -62,6 +62,24 @@ access to test clocks, customers, prices and subscriptions, and read access to i
 permission is named by its step. If everything passes except a start in the month right after the
 order, the check fails with exactly that reason.
 
+### One-time offer test products
+
+The sandbox checkout trial uses three fixed products for Website, Web app and
+Integration. From `server/`, plan their setup with the approved restricted Test
+mode key file. The plan reads all three product IDs and reports which products
+can be reused and which need to be created.
+
+```bash
+go run ./cmd/stripe-sandbox-offer-catalog --test-key-file /path/to/stripe-test-key
+```
+
+In the protected sandbox run, add `--apply` to create the missing products.
+The key needs Products read access for the plan and write access for apply.
+The command refuses a mismatched product before creating any missing ones.
+Run the plan again to read back the setup. All three actions must be `reuse`.
+Use each `offer` and `id` pair in the checkout verifier's `products` map.
+The accepted test quote supplies each checkout amount, currency and tax.
+
 ## Our own applications
 
 A repository says for itself which applications it holds, in `.github/devantler-tech.yaml` on its default
