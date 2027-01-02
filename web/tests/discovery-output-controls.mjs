@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
 import { artifact, assertDiscovery } from "./discovery-output.mjs";
 
+// cspell:words llms
 const healthy=artifact("web/build"), baseline=artifact(".generated/content");
 assertDiscovery(healthy,baseline);
 /** @param {Map<string,Buffer>} files @param {string} path @param {string|RegExp} before @param {string} after */
@@ -29,6 +30,8 @@ const controls = [
   ["missing sharing dependency",files => { files.delete(english); }],
   ["English card on Danish pages",files => replace(files,"da/about/index.html",danish,english)],
   ["missing robots",files => { files.delete("robots.txt"); }],
+  ["missing service index",files => { files.delete("llms.txt"); }],
+  ["unlisted service index destination",files => replace(files,"llms.txt","https://devantler.tech/)","https://devantler.tech/portal/)")],
   ["missing sitemap index",files => { files.delete("sitemap-index.xml"); }],
   ["missing canonical member",files => replace(files,"sitemap-0.xml","<url><loc>https://devantler.tech/about/</loc></url>","")],
   ["repeated description",files => replace(files,"da/about/index.html",/<meta name="description" content="[^"]*"/,/<meta name="description" content="[^"]*"/.exec(String(files.get("about/index.html")))?.[0] ?? "")],

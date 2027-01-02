@@ -64,6 +64,23 @@ export function assertDownloads(candidate, baseline) {
   assert.ok(!candidate.has("CNAME") && !candidate.has("publication-source.json"),"Public discovery does not own publisher configuration or receipts");
 }
 
+// cspell:words llms
+/** @param {Map<string,Buffer>} candidate */
+export function assertServiceIndex(candidate) {
+  const text = get(candidate,"llms.txt").toString();
+  assert.match(text,/^# Devantler Tech\n/,"Public discovery service index uses the site name");
+  assert.match(text,/^## English$/m,"Public discovery service index includes the English section");
+  assert.match(text,/^## Dansk$/m,"Public discovery service index includes the Danish section");
+  const included = locations(xml(get(candidate,"sitemap-0.xml")).urlset.url);
+  const expected = [
+    "/", "/websites/", "/web-apps/", "/integrations/",
+    "/da/", "/da/websites/", "/da/web-apps/", "/da/integrations/",
+  ].map(path => origin + path).filter(href => included.includes(href));
+  const actual = [...text.matchAll(/^- \[[^\]\n]+\]\(([^)\n]+)\)$/gm)].map(match => match[1]);
+  assert.deepEqual(actual,expected,"Public discovery service index lists only the admitted home and service pages");
+  for (const href of actual) get(candidate,fileFor(new URL(href).pathname));
+}
+
 /** @param {Map<string,Buffer>} candidate @param {Map<string,Buffer>} baseline */
 export function assertSitemap(candidate, baseline) {
   const index = locations(xml(get(candidate,"sitemap-index.xml")).sitemapindex.sitemap);
@@ -189,4 +206,11 @@ export function assertServiceSharing(candidate) {
 }
 
 /** Downloads are source-bound; canonical route/locale expectations are independent of adapter output. @param {Map<string,Buffer>} candidate @param {Map<string,Buffer>} baseline */
-export function assertDiscovery(candidate,baseline) { assertDownloads(candidate,baseline); const count=assertSitemap(candidate,baseline); assertSharing(candidate,baseline); assertServiceSharing(candidate); return count; }
+export function assertDiscovery(candidate,baseline) {
+  assertDownloads(candidate,baseline);
+  const count = assertSitemap(candidate,baseline);
+  assertServiceIndex(candidate);
+  assertSharing(candidate,baseline);
+  assertServiceSharing(candidate);
+  return count;
+}
