@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit'
 import type { PageServerLoad } from './$types'
-import { FEATURE_AGENT_PLUGINS_SETUP, FEATURE_COMPANY_IDENTITY, FEATURE_COMPANY_SPONSORSHIP, FEATURE_PROJECT_INQUIRY } from '$app/env/private'
+import { FEATURE_COMPANY_IDENTITY, FEATURE_COMPANY_SPONSORSHIP, FEATURE_PROJECT_INQUIRY } from '$app/env/private'
 import { business } from '#lib/business.server.ts'
-import { agentPluginsSetup, clientProducts } from '../../../../../src/components/business/client-products'
+import { clientProducts } from '../../../../../src/components/business/client-products'
 import { bookkeeperCase, coachingCase, coachingCaseId, professionalWork } from '../../../../../src/components/business/professional-work'
 import { workshopCase } from '../../../../../src/components/business/workshop-case'
 import type { Service } from '../../../../../src/components/business/service-navigation'
@@ -27,7 +27,6 @@ export const load = (({ params }) => {
     if (description == null || description === '') throw new Error(`Missing business description for ${product.repository} (${locale})`)
   }
   const products = selectPublicTools(catalogue, publicStarSnapshot)
-  const setup = FEATURE_AGENT_PLUGINS_SETUP ? agentPluginsSetup[locale] : null
   // Each example leads to the page about that service, or to the prices until the page is released.
   const home = locale === 'da' ? '/da/' : '/'
   const serviceLink = (released: boolean, service: Service): string => released ? `${home}${service}/` : `${home}#services`
@@ -39,11 +38,10 @@ export const load = (({ params }) => {
       repository: product.repository,
       name: product.name,
       stars: product.stars,
-      description: product.repository === 'agent-plugins' && setup ? setup.description : clientProducts[product.repository][locale],
+      description: clientProducts[product.repository][locale],
       terms: product.terms?.[locale],
       anchors: legacyAnchors[product.repository] ?? []
     })),
-    agentPluginsSetupLabel: setup?.label,
     hiddenAnchors: publicProducts.filter(product => !products.some(item => item.repository === product.repository))
       .flatMap(product => legacyAnchors[product.repository] ?? []),
     text,
