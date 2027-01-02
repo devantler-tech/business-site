@@ -318,12 +318,12 @@ func (s *Foundation) forwardAnnouncement(ctx context.Context, p Principal, key, 
 		if to == "" || !s.announcementMailReady(ctx) || !allowed() {
 			return false
 		}
-		// Avoid resending the same announcement on double-click. Keep no addresses.
+		// Confirm retries only after the sender accepts the first request.
 		recent := sha256.Sum256([]byte(key + "\n" + to))
-		if _, duplicate := s.recentForwards.LoadOrStore(recent, true); duplicate {
-			return false
+		if previous, duplicate := s.recentForwards.LoadOrStore(recent, false); duplicate {
+			confirmed, _ := previous.(bool)
+			return confirmed
 		}
-		time.AfterFunc(time.Minute, func() { s.recentForwards.Delete(recent) })
 		subject := "Announcement from Devantler Tech"
 		if lang == "da" {
 			subject = "Meddelelse fra Devantler Tech"
@@ -332,7 +332,10 @@ func (s *Foundation) forwardAnnouncement(ctx context.Context, p Principal, key, 
 		if message.Journal != "" {
 			body += "\n" + message.Journal
 		}
-		return s.sender().Send(ctx, mail.Message{ID: "announcement-" + secret(), To: to, Subject: subject, Body: body + "\n\n" + mailContact(lang) + "\n"}) == nil
+		confirmed := s.sender().Send(ctx, mail.Message{ID: "announcement-" + secret(), To: to, Subject: subject, Body: body + "\n\n" + mailContact(lang) + "\n"}) == nil
+		s.recentForwards.Store(recent, confirmed)
+		time.AfterFunc(time.Minute, func() { s.recentForwards.Delete(recent) })
+		return confirmed
 	}
 	return false
 }

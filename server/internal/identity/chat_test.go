@@ -29,7 +29,10 @@ func (c *chatFixture) Conversation(_ context.Context, w mattermost.Workspace) ([
 }
 
 func (c *chatFixture) Updates(context.Context, string) (mattermost.Page, error) {
-	return mattermost.Page{Messages: []mattermost.Message{{ID: "news", Text: "Service <update>", Journal: "https://devantler.tech/blog/news/", Time: time.Now()}}}, nil
+	return mattermost.Page{Messages: []mattermost.Message{
+		{ID: "news", Text: "Service <update>", Journal: "https://devantler.tech/blog/news/", Time: time.Now()},
+		{ID: "notice", Text: "A second announcement", Time: time.Now()},
+	}}, nil
 }
 
 func (c *chatFixture) Post(_ context.Context, w mattermost.Workspace, text string, _ mattermost.Event, allowed func() bool) error {
@@ -157,27 +160,43 @@ func TestWorkspaceChat(t *testing.T) {
 	forward := workNativeForm(t, archive, "announcements/forward")
 	forward.Set("to", "another\x40example.test")
 	forward.Set("message", "untrusted")
-	if status, _, _ := b.request(http.MethodPost, announcementsPath+"/forward", forward, b.site.URL); status != 303 {
-		t.Fatalf("forward: %d", status)
+	const forwardPath = announcementsPath + "/forward"
+	const confirmation = announcementsPath + "?lang=en&forwarded=1"
+	if status, _, headers := b.request(http.MethodPost, forwardPath, forward, b.site.URL); status != http.StatusSeeOther || headers.Get("Location") != confirmation {
+		t.Fatalf("forward: status %d, Location %q", status, headers.Get("Location"))
 	}
 	sent := sender.messages()
 	if len(sent) != 1 || sent[0].To != "reader\x40example.test" || !strings.HasPrefix(sent[0].Body, "Service <update>") {
 		t.Fatal("wrong announcement or recipient")
 	}
-	b.request(http.MethodPost, announcementsPath+"/forward", forward, b.site.URL)
+	if status, _, headers := b.request(http.MethodPost, forwardPath, forward, b.site.URL); status != http.StatusSeeOther || headers.Get("Location") != confirmation {
+		t.Fatalf("repeat forward: status %d, Location %q", status, headers.Get("Location"))
+	}
 	if len(sender.messages()) != 1 {
 		t.Fatal("double submit sent an extra copy")
 	}
 	verified = false
-	b.request(http.MethodPost, announcementsPath+"/forward", forward, b.site.URL)
+	b.request(http.MethodPost, forwardPath, forward, b.site.URL)
 	verified = true
 	forward.Set("announcement", "another")
-	b.request(http.MethodPost, announcementsPath+"/forward", forward, b.site.URL)
+	b.request(http.MethodPost, forwardPath, forward, b.site.URL)
 	setFixturePortalFlags(t, b, flags, []any{true, true, false})
 	forward.Set("announcement", "news")
-	b.request(http.MethodPost, announcementsPath+"/forward", forward, b.site.URL)
+	b.request(http.MethodPost, forwardPath, forward, b.site.URL)
 	if len(sender.messages()) != 1 {
 		t.Fatal("mailed with no valid announcement, gate or verified address")
+	}
+
+	setFixturePortalFlags(t, b, flags, []any{true, true, true})
+	if err := b.svc.EnableMail(&unconfirmedMailer{}); err != nil {
+		t.Fatal(err)
+	}
+	forward.Set("announcement", "notice")
+	for attempt := 1; attempt <= 2; attempt++ {
+		status, _, headers := b.request(http.MethodPost, forwardPath, forward, b.site.URL)
+		if status != http.StatusServiceUnavailable || headers.Get("Location") != "" {
+			t.Fatalf("unconfirmed forward attempt %d: status %d, Location %q", attempt, status, headers.Get("Location"))
+		}
 	}
 
 	triageSignIn(t, b, "chat-operator", "office", "operator")
