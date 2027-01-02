@@ -1363,7 +1363,14 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
-	r = r.WithContext(ctx)
+	b.renderRequestDraft(w, r.WithContext(ctx), status, draft, problem, inputErrors, snapshot, nil)
+}
+
+func (b *browser) renderRequestDraft(
+	w http.ResponseWriter, r *http.Request, status int, draft projectRequest, problem string,
+	inputErrors requestInputErrors, snapshot durableResponseSnapshot, source *repositoryPreviewSource,
+) {
+	ctx := r.Context()
 	tasks := b.clientTasks(ctx, "requests")
 	tasks.Current = "location"
 	enabled := b.foundation.paceWorkEnabled(ctx)
@@ -1374,6 +1381,11 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	page := b.requestPage(r, "new", draft, nil, problem)
+	if source != nil {
+		// cspell:words usendte
+		page.Intro = page.Words("Review the unsent request before you send it.", "Gennemgå den usendte forespørgsel, før du sender den.")
+		page.LanguageURL = b.visible(repositoriesPath) + "?lang=" + page.Words("da", "en")
+	}
 	page.InputErrors = inputErrors
 	page.ClientTasks = tasks
 	page.Introduction, err = b.foundation.draftIntroduction(ctx, p, client, draft.introduction)
@@ -1417,6 +1429,10 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		(page.IntakeOffered && !b.foundation.hostingIntakeReady(ctx)) ||
 		(enabled && !b.foundation.paceWorkEnabled(ctx)) {
 		b.render(w, r, 403, "error", "", "")
+		return
+	}
+	if source != nil && !b.repositoryPreviewCurrent(ctx, snapshot.original.principal, client, *source) {
+		http.NotFound(w, r)
 		return
 	}
 	b.writeRequestDocument(w, r, status, &body, snapshot, client)

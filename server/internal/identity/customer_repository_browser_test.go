@@ -33,7 +33,13 @@ type fakeRepositories struct {
 	asked      []string // the codes that were sent on
 	during     func()   // runs while GitHub answers
 	naming     func()   // runs while GitHub tells the names
-	metadata   func(context.Context, repository.Connection) (repository.Metadata, error)
+
+	settings      []byte
+	settingsFound bool
+	settingsErr   error
+	settingsAsked []repository.Connection
+
+	metadata func(context.Context, repository.Connection) (repository.Metadata, error)
 	// notInstalled is an account without our App.
 	notInstalled bool
 	confirming   func() // runs while GitHub confirms the choices
@@ -97,6 +103,11 @@ func (f *fakeRepositories) Names(_ context.Context, _, _ int64, wanted []int64) 
 		names[id] = f.names[id]
 	}
 	return names, nil
+}
+
+func (f *fakeRepositories) Settings(_ context.Context, connected repository.Connection) ([]byte, bool, error) {
+	f.settingsAsked = append(f.settingsAsked, connected)
+	return f.settings, f.settingsFound, f.settingsErr
 }
 
 func (f *fakeRepositories) Metadata(ctx context.Context, connected repository.Connection) (repository.Metadata, error) {
@@ -301,12 +312,19 @@ func TestCustomerSuggestsApplicationFileFieldsFromTheSelectedRepository(t *testi
 	}
 }
 
-func TestRepositoryFileSuggestionsCanBeUnavailable(t *testing.T) {
+// connectedRepositoryFixture is a repositoriesFixture where ada has connected the example repository.
+func connectedRepositoryFixture(t *testing.T) (*browserFixture, *fakeRepositories) {
+	t.Helper()
 	b, fake := repositoriesFixture(t)
 	ada := authenticateExistingMember(t, b, "ada")
 	if err := b.svc.connectRepository(t.Context(), ada, "client-ada", exampleRepository); err != nil {
 		t.Fatal(err)
 	}
+	return b, fake
+}
+
+func TestRepositoryFileSuggestionsCanBeUnavailable(t *testing.T) {
+	b, fake := connectedRepositoryFixture(t)
 	for _, trial := range []struct {
 		name     string
 		metadata repository.Metadata

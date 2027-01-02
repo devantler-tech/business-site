@@ -60,6 +60,7 @@
     </ul>
   </section>
   {{end}}
+  {{if .CanPreview}}{{template "repository-request-preview" .}}{{end}}
   {{if .CanWriteFile}}{{template "repository-application-file" .}}{{end}}
   <section aria-labelledby="repository-access">
     <h2 id="repository-access">{{.Words "What our app may do" "Det må vores app"}}</h2>
@@ -81,6 +82,34 @@
   {{end}}
 </main>
 {{template "portal-footer" .}}
+
+{{define "repository-request-preview"}}
+{{/* cspell:words indstillingsfilen klargøre */}}
+<section aria-labelledby="repository-request-heading">
+  <h2 id="repository-request-heading">{{.Words "Start a request from a repository" "Start en forespørgsel fra et repository"}}</h2>
+  <form class="contact-form request-form" method="post" action="{{root}}/repositories/request-preview?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    {{if and .Preview .Preview.Choices}}
+    <input type="hidden" name="repository" value="{{.Preview.Source.Connection.ID}}">
+    <label for="preview-application">{{.Words "Application" "App"}}</label>
+    <select id="preview-application" name="application" required>
+      {{range .Preview.Choices}}<option value="{{.Key}}">{{.Title}}</option>{{end}}
+    </select>
+    {{else}}
+    <label for="preview-repository">{{.Words "Repository" "Repository"}}</label>
+    <select id="preview-repository" name="repository" required>
+      {{range .Connected}}<option value="{{.ID}}">{{if .Name}}{{.Name}}{{else}}{{$.Words "Repository number" "Repository nummer"}} {{.ID}}{{end}}</option>{{end}}
+    </select>
+    {{end}}
+    <button type="submit">{{.Words "Preview the request" "Se forespørgslen"}}</button>
+  </form>
+  {{if and .Preview (not .Preview.Choices)}}
+  <p role="status">{{.Words "We could not prepare a request from the settings file." "Vi kunne ikke klargøre en forespørgsel fra indstillingsfilen."}}{{if .Preview.Problem}} {{.Preview.Problem}}{{end}}</p>
+  {{end}}
+  <p><a href="{{root}}/requests/new?lang={{.Lang}}">{{.Words "Write a request instead" "Skriv en forespørgsel i stedet"}}</a></p>
+</section>
+{{end}}
 
 {{define "repository-application-file"}}
 {{/* cspell:words redigér bevarer appens produkt offentlig søgeparametre repositoriets klargør teksten stien indstillingsfilens foreslå */}}
