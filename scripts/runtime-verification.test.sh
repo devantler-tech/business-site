@@ -116,7 +116,7 @@ if [[ "${PAUSE_CUSTOMER_CHECK:-false}" == true ]]; then yq -i '.spec.suspend=tru
 if [[ "${MISSING_CODE_CHECK:-false}" == true ]]; then rm "$5/prod/cronjob-project-code-check.yaml"; fi
 if [[ "${PAUSE_CODE_CHECK:-false}" == true ]]; then yq -i '.spec.suspend=true' "$5/prod/cronjob-project-code-check.yaml"; fi
 if [[ "${MISSING_BOOKKEEPER:-false}" == true ]]; then rm "$5/bookkeeper/base/cronjob.yaml"; fi
-if [[ "${ALTER_BOOKKEEPER:-false}" == true ]]; then yq -i '.spec.suspend=false' "$5/bookkeeper/base/cronjob.yaml"; fi
+if [[ "${ALTER_BOOKKEEPER:-false}" == true ]]; then yq -i '.spec.schedule="* * * * *"' "$5/bookkeeper/base/cronjob.yaml"; fi
 if [[ "${EXTRA_BOOKKEEPER_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/bookkeeper/credentials/extra.yaml"; fi
 if [[ "${REINTRODUCE_BOOKKEEPER_DEV:-false}" == true ]]; then
   mkdir "$5/bookkeeper/dev"

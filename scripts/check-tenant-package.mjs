@@ -313,16 +313,16 @@ export function validateTenantPackage(input) {
       toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
     }],
   });
-  // Bookkeeper is an independently released service. Its collector may be
-  // present in the package while the private inputs and schedule stay dormant.
+  // Bookkeeper is an independently released service. Until its first production run is
+  // checked, the package may only carry that one dated run of one mail.
   assert.deepEqual(named("CronJob", "bookkeeper"), {
     apiVersion: "batch/v1",
     kind: "CronJob",
     metadata: { name: "bookkeeper", namespace: "business-site" },
     spec: {
-      schedule: "15 6 * * *",
+      schedule: "15 6 3 1 *",
       timeZone: "Europe/Copenhagen",
-      suspend: true,
+      suspend: false,
       concurrencyPolicy: "Forbid",
       startingDeadlineSeconds: 3600,
       successfulJobsHistoryLimit: 3,
@@ -338,7 +338,7 @@ export function validateTenantPackage(input) {
               containers: [{
                 name: "bookkeeper",
                 securityContext: hardenedContainer,
-                image: "ghcr.io/devantler-tech/bookkeeper@sha256:53da8b8034d4e5522636b6858cbf2b9465141938fca21dd48368dde23fe59e98",
+                image: "ghcr.io/devantler-tech/bookkeeper@sha256:56ff04159f671ddb20352d7ff92f0bffd0965c349231c4335d1e1e354cddba76",
                 args: [
                   "collect-vouchers",
                   "--mail-url=https://stalwart.platform.devantler.tech",
@@ -347,9 +347,11 @@ export function validateTenantPackage(input) {
                   "--numina-url=https://api.numina.app",
                   "--numina-token-file=/run/secrets/bookkeeper/numina-api-key",
                   "--folder=",
-                  "--limit=100",
+                  "--limit=1",
                   "--since-file=/run/secrets/bookkeeper/since",
+                  "--summary-file=/dev/termination-log",
                 ],
+                terminationMessagePolicy: "FallbackToLogsOnError",
                 resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "200m", memory: "128Mi" } },
                 volumeMounts: [{ name: "credentials", mountPath: "/run/secrets/bookkeeper", readOnly: true }],
               }],

@@ -5,9 +5,11 @@ metadata:
   name: bookkeeper
   namespace: business-site
 spec:
-  schedule: "15 6 * * *"
+  # One production run that reads one mail (devantler-tech/business-site#2332). The date makes it
+  # run once. The daily schedule, "15 6 * * *" with --limit=100, follows when its counts are checked.
+  schedule: "15 6 3 1 *"
   timeZone: Europe/Copenhagen
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
@@ -33,7 +35,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: bookkeeper
-              image: ghcr.io/devantler-tech/bookkeeper@sha256:53da8b8034d4e5522636b6858cbf2b9465141938fca21dd48368dde23fe59e98
+              image: ghcr.io/devantler-tech/bookkeeper@sha256:56ff04159f671ddb20352d7ff92f0bffd0965c349231c4335d1e1e354cddba76
               args:
                 - collect-vouchers
                 - --mail-url=https://stalwart.platform.devantler.tech
@@ -42,8 +44,11 @@ spec:
                 - --numina-url=https://api.numina.app
                 - --numina-token-file=/run/secrets/bookkeeper/numina-api-key
                 - --folder=
-                - --limit=100
+                - --limit=1
                 - --since-file=/run/secrets/bookkeeper/since
+                - --summary-file=/dev/termination-log
+              # The finished pod's status then holds the counts, or the log's last lines after a failure.
+              terminationMessagePolicy: FallbackToLogsOnError
               securityContext:
                 runAsNonRoot: true
                 allowPrivilegeEscalation: false
