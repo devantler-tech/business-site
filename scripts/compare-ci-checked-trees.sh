@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Read the exact tested trees and elapsed required-check time for one merged pull request.
+# cspell:words fromdateiso getline
 set -euo pipefail
 shopt -s inherit_errexit
 
