@@ -61,7 +61,7 @@ export ORIGINAL_CI_RUN_ID=47 ORIGINAL_CI_RUN_ATTEMPT=2
 export RESERVATION_BODY='{"number":9008,"state":"closed"}' RESERVATION_REQUEST_FAIL=false
 export QUEUE_BODY='{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":0}}}}}'
 occupied_queue='{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":1}}}}}'
-active_statuses=(queued in_progress requested waiting pending)
+production_workflows=(ci.yaml validate-main.yaml cd.yaml restore-stranded-prod.yaml dr-rebuild.yaml)
 
 # It is 03:30 in Copenhagen, in the middle of the nightly backup. No release waits for it.
 # Only a case about unfinished CI may sleep.
@@ -174,17 +174,21 @@ case "$url" in
   echo reservation >>calls
   [[ "$RESERVATION_REQUEST_FAIL" == false ]] || exit 22
   printf '%s\n' "$RESERVATION_BODY" ;;
-"$base/actions/runs?status="*"&per_page=100")
-  status="${url#*status=}"
-  status="${status%&per_page=100}"
-  case "$status" in queued|in_progress|requested|waiting|pending) ;; *) exit 1 ;; esac
-  printf 'runs %s\n' "$status" >>calls
-  [[ "${RUNS_REQUEST_FAIL:-}" != "$status" ]] || exit 22
-  if [[ "${RUNS_STATUS:-}" == "$status" && "$(grep -Fxc "runs $status" calls)" -le "${UNCLEAR_READS:-0}" ]]; then
+"$base/actions/workflows/"*"/runs?per_page=20"*)
+  workflow="${url#"$base/actions/workflows/"}"
+  workflow="${workflow%%/*}"
+  case "$workflow ${url#*per_page=20}" in
+  'ci.yaml &event=merge_group' | 'validate-main.yaml &event=push') ;;
+  'cd.yaml ' | 'restore-stranded-prod.yaml ' | 'dr-rebuild.yaml ') ;;
+  *) exit 1 ;;
+  esac
+  printf 'runs %s\n' "$workflow" >>calls
+  [[ "${RUNS_REQUEST_FAIL:-}" != "$workflow" ]] || exit 22
+  if [[ "${RUNS_WORKFLOW:-}" == "$workflow" && "$(grep -Fxc "runs $workflow" calls)" -le "${UNCLEAR_READS:-0}" ]]; then
     echo "$UNCLEAR_LIST"
     exit 0
   fi
-  if [[ "${RUNS_STATUS:-}" == "$status" ]]; then
+  if [[ "${RUNS_WORKFLOW:-}" == "$workflow" ]]; then
     printf '%s\n' "$RUNS_BODY"
   else
     echo '{"total_count":0,"workflow_runs":[]}'
@@ -220,7 +224,7 @@ run_page() {
 lane_reads='^(reservation|merge queue|runs )'
 clear_lane_reads="$(
   printf '%s\n' reservation 'merge queue'
-  printf 'runs %s\n' "${active_statuses[@]}"
+  printf 'runs %s\n' "${production_workflows[@]}"
 )"
 
 mkdir -p .github
@@ -303,8 +307,8 @@ queue_and_running_production_work_defer_automatic_releases() {
 
   while read -r status workflow event; do
     body="$(run_page "$status" "$workflow" "$event")"
-    RUNS_STATUS="$status" RUNS_BODY="$body" expect select ''
-    RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true RUNS_STATUS="$status" RUNS_BODY="$body" expect select waiting-on-platform=true
+    RUNS_WORKFLOW="$workflow" RUNS_BODY="$body" expect select ''
+    RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true RUNS_WORKFLOW="$workflow" RUNS_BODY="$body" expect select waiting-on-platform=true
   done <<'RUNS'
 queued cd.yaml workflow_dispatch
 in_progress restore-stranded-prod.yaml workflow_dispatch
@@ -315,9 +319,9 @@ RUNS
 
   # A deploy or heal can take over after selection even with an empty queue.
   expect select ci-run-id=47
-  RUNS_STATUS=queued RUNS_BODY="$(run_page queued cd.yaml workflow_dispatch)" expect confirm ''
+  RUNS_WORKFLOW=cd.yaml RUNS_BODY="$(run_page queued cd.yaml workflow_dispatch)" expect confirm ''
   expect select ci-run-id=47
-  RUNS_STATUS=in_progress RUNS_BODY="$(run_page in_progress ci.yaml merge_group)" expect confirm ''
+  RUNS_WORKFLOW=ci.yaml RUNS_BODY="$(run_page in_progress ci.yaml merge_group)" expect confirm ''
   expect confirm confirmed-attempt=3
 }
 queue_and_running_production_work_defer_automatic_releases
@@ -406,13 +410,17 @@ unverified_queue_or_workflow_runs_defer_automatic_releases() {
       '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":1}}}},"errors":[{"message":"partial result"}]}'; do
       QUEUE_BODY="$body" expect "$operation" ''
     done
-    RUNS_REQUEST_FAIL=waiting expect "$operation" ''
+    RUNS_REQUEST_FAIL=cd.yaml expect "$operation" ''
     for body in 'not JSON' '{"total_count":101,"workflow_runs":[]}' \
-      '{"total_count":2,"workflow_runs":[{"path":".github/workflows/cd.yaml","event":"workflow_dispatch","status":"waiting"}]}' \
-      '{"total_count":1,"workflow_runs":[{"event":"push","status":"waiting"}]}' \
+      '{"total_count":2,"workflow_runs":[{"path":".github/workflows/cd.yaml","event":"workflow_dispatch","status":"completed"}]}' \
+      '{"total_count":"0","workflow_runs":[]}' \
+      '{"total_count":1,"workflow_runs":[{"event":"push","status":"completed"}]}' \
+      '{"total_count":1,"workflow_runs":[{"path":".github/workflows/cd.yaml","event":"push"}]}' \
       '{"total_count":1,"workflow_runs":[{"path":".github/workflows/ci.yaml","event":"push","status":"completed"}]}'; do
-      RUNS_STATUS=waiting RUNS_BODY="$body" expect "$operation" ''
+      RUNS_WORKFLOW=cd.yaml RUNS_BODY="$body" expect "$operation" ''
     done
+    # GitHub did not apply the event, so a pull request could hide the deployments.
+    RUNS_WORKFLOW=ci.yaml RUNS_BODY="$(run_page completed ci.yaml pull_request)" expect "$operation" ''
   done
 }
 unverified_queue_or_workflow_runs_defer_automatic_releases
@@ -420,42 +428,43 @@ unverified_queue_or_workflow_runs_defer_automatic_releases
 # GitHub counts a run a moment before it lists it.
 an_unclear_run_list_is_read_again() {
   local -x UNCLEAR_LIST='{"total_count":1,"workflow_runs":[]}'
-  local -x RUNS_STATUS=in_progress RUNS_BODY='{"total_count":0,"workflow_runs":[]}'
+  local -x RUNS_WORKFLOW=ci.yaml RUNS_BODY='{"total_count":0,"workflow_runs":[]}'
 
   : >calls
   UNCLEAR_READS=1 expect select ci-run-id=47
-  [[ "$(grep -Fxc 'runs in_progress' calls)" == 2 && "$(grep -Fxc reread calls)" == 1 ]]
+  [[ "$(grep -Fxc 'runs ci.yaml' calls)" == 2 && "$(grep -Fxc reread calls)" == 1 ]]
   : >calls
   UNCLEAR_READS=2 expect confirm confirmed-attempt=3
-  [[ "$(grep -Fxc 'runs in_progress' calls)" == 3 ]]
+  [[ "$(grep -Fxc 'runs ci.yaml' calls)" == 3 ]]
 
   # It stays unclear, so nothing starts.
   : >calls
   UNCLEAR_READS=3 expect select ''
-  [[ "$(grep -Fxc 'runs in_progress' calls)" == 3 ]]
+  [[ "$(grep -Fxc 'runs ci.yaml' calls)" == 3 ]]
 
   # A clear answer is never questioned.
   : >calls
   RUNS_BODY="$(run_page in_progress ci.yaml merge_group)" expect select ''
-  [[ "$(grep -Fxc 'runs in_progress' calls)" == 1 ]]
+  [[ "$(grep -Fxc 'runs ci.yaml' calls)" == 1 ]]
   if grep -Fxq reread calls; then exit 1; fi
   : >calls
   UNCLEAR_READS=1 RUNS_BODY="$(run_page in_progress ci.yaml merge_group)" expect select ''
-  [[ "$(grep -Fxc 'runs in_progress' calls)" == 2 ]]
+  [[ "$(grep -Fxc 'runs ci.yaml' calls)" == 2 ]]
 }
 an_unclear_run_list_is_read_again
 
-unrelated_platform_work_does_not_defer_releases() {
+finished_platform_work_does_not_defer_releases() {
   local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
   local body
-  body="$(jq -cn '{total_count:3,workflow_runs:[
-    {path:".github/workflows/ci.yaml",event:"push",status:"in_progress"},
-    {path:".github/workflows/ci.yaml",event:"pull_request",status:"in_progress"},
-    {path:".github/workflows/example.yaml",event:"merge_group",status:"in_progress"}]}')"
-  RUNS_STATUS=in_progress RUNS_BODY="$body" expect select ci-run-id=47
-  RUNS_STATUS=in_progress RUNS_BODY="$body" expect confirm confirmed-attempt=3
+  # A full page of a longer history is complete for this question.
+  body="$(jq -cn '{total_count:2500,workflow_runs:[range(20) |
+    {path:".github/workflows/ci.yaml",event:"merge_group",status:"completed"}]}')"
+  RUNS_WORKFLOW=ci.yaml RUNS_BODY="$body" expect select ci-run-id=47
+  RUNS_WORKFLOW=ci.yaml RUNS_BODY="$body" expect confirm confirmed-attempt=3
+  body="$(jq -c '.workflow_runs[19].status="in_progress"' <<<"$body")"
+  RUNS_WORKFLOW=ci.yaml RUNS_BODY="$body" expect select waiting-on-platform=true
 }
-unrelated_platform_work_does_not_defer_releases
+finished_platform_work_does_not_defer_releases
 
 expect_ci_summary() {
   local status="$1" run="$2" waits="$3" exit_status="${4:-0}" expected actual=0
@@ -676,7 +685,7 @@ export RUNTIME_AUTO_RELEASE_ENABLED=false RUNTIME_RELEASE_PAUSED=true
 ORIGINAL_CI_RUN_ID='' ORIGINAL_CI_RUN_ATTEMPT='' RELEASE_MODE=release expect lane ''
 [[ "$(grep -E "$lane_reads|/actions/runs/" calls)" == "$clear_lane_reads" ]]
 QUEUE_BODY="$occupied_queue" RELEASE_MODE=release reject lane
-RUNS_REQUEST_FAIL=waiting RELEASE_MODE=release reject lane
+RUNS_REQUEST_FAIL=cd.yaml RELEASE_MODE=release reject lane
 TIP="$older" RELEASE_MODE=release reject
 
 verify_origin() {
@@ -692,8 +701,8 @@ confirm_ci="api repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_CI_RUN_ID"
 confirmation_reads="$lane_reads|^verifier$|/actions/runs/"
 
 # The lane was clear before verification but a recovery can start in between.
-RUNS_STATUS=waiting RUNS_BODY="$(run_page waiting dr-rebuild.yaml workflow_dispatch)" RELEASE_MODE=release refuse_origin
-[[ "$(grep -E "$confirmation_reads" calls)" == $'verifier\n'"$confirm_ci"$'\nreservation\nmerge queue\nruns queued\nruns in_progress\nruns requested\nruns waiting' ]]
+RUNS_WORKFLOW=dr-rebuild.yaml RUNS_BODY="$(run_page waiting dr-rebuild.yaml workflow_dispatch)" RELEASE_MODE=release refuse_origin
+[[ "$(grep -E "$confirmation_reads" calls)" == $'verifier\n'"$confirm_ci"$'\n'"$clear_lane_reads" ]]
 RELEASE_MODE=release verify_origin
 [[ "$(cat output)" == confirmed-attempt=3 ]]
 [[ "$(grep -E "$confirmation_reads" calls)" == $'verifier\n'"$confirm_ci"$'\n'"$clear_lane_reads" ]]
@@ -702,7 +711,7 @@ RELEASE_MODE=release verify_origin
 QUEUE_BODY="$occupied_queue" RELEASE_MODE=dry-run verify_origin
 grep -Eq '^Release would wait: .+' message
 [[ ! -s output && "$(grep -E "$confirmation_reads" calls)" == $'verifier\n'"$confirm_ci"$'\nreservation\nmerge queue' ]]
-RUNS_REQUEST_FAIL=waiting RELEASE_MODE=dry-run verify_origin
+RUNS_REQUEST_FAIL=cd.yaml RELEASE_MODE=dry-run verify_origin
 grep -Eq '^Release would wait: .+' message
 [[ ! -s output ]]
 RELEASE_MODE=dry-run verify_origin
