@@ -55,8 +55,8 @@ type CustomerRepositories interface {
 	AllChoices(ctx context.Context, code string, person int64) ([]repository.Choice, error)
 	// Names are what GitHub calls these repositories of one installation now.
 	Names(ctx context.Context, installation, owner int64, repositories []int64) (map[int64]string, error)
-	// Settings reads the one settings file with a token scoped to the connected repository.
-	Settings(ctx context.Context, connected repository.Connection) ([]byte, bool, error)
+	// Metadata reads one connected repository's name and optional homepage.
+	Metadata(ctx context.Context, connected repository.Connection) (repository.Metadata, error)
 	// Message is what GitHub sent about an installation, once its signature is checked.
 	Message(body io.Reader, headers http.Header) (repository.InstallationWebhook, error)
 }
@@ -130,8 +130,9 @@ const (
 )
 
 type connectedRepository struct {
-	ID   int64
-	Name string // empty when GitHub doesn't tell it now
+	ID         int64
+	Name       string // empty when GitHub doesn't tell it now
+	connection customerRepository
 }
 
 type repositoryStarterForm struct {
@@ -146,9 +147,7 @@ type repositoriesPage struct {
 	Problem      repositoryProblem
 	Connected    []connectedRepository
 	CanWriteFile bool
-	CanPreview   bool
 	Starter      repositoryStarterForm
-	Preview      *repositoryRequestPreview
 	// Choosing shows the confirmed list instead of what is connected.
 	Choosing bool
 	Choices  []repository.Choice
@@ -494,7 +493,12 @@ func (b *browser) prepareRepositoryApplicationFile(w http.ResponseWriter, r *htt
 	if !ok {
 		return
 	}
-	if !singleFormFields(r, "csrf_token", "lang", "repository", "title", "product", "address") {
+	if !singleFormFields(r, "csrf_token", "lang", "repository", "title", "product", "address", "intent") {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	intent := r.PostForm.Get("intent")
+	if intent != "" && intent != "suggest" {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
@@ -513,7 +517,12 @@ func (b *browser) prepareRepositoryApplicationFile(w http.ResponseWriter, r *htt
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
-	name := page.Connected[at].Name
+	chosen := page.Connected[at]
+	if intent == "suggest" {
+		b.suggestRepositoryFileFields(w, r, client, page, chosen.connection, form)
+		return
+	}
+	name := chosen.Name
 	if strings.TrimSpace(form.Title) == "" {
 		_, form.Title, _ = strings.Cut(name, "/")
 	}
@@ -528,6 +537,52 @@ func (b *browser) prepareRepositoryApplicationFile(w http.ResponseWriter, r *htt
 	b.writeRepositories(w, r, client, status, page)
 }
 
+// suggestRepositoryFileFields leaves the form editable and prepares no file.
+func (b *browser) suggestRepositoryFileFields(w http.ResponseWriter, r *http.Request, client repositoryClient, page repositoriesPage, connected customerRepository, form repositoryStarterForm) {
+	if !b.stillSignedIn(w, r, client) {
+		return
+	}
+	app := b.foundation.repositories
+	if connected.AppID != app.AppID() {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), repositoryNamesTime)
+	defer cancel()
+	answer := make(chan repository.Metadata, 1)
+	go func() {
+		metadata, err := app.Metadata(ctx, repository.Connection{
+			Installation: connected.InstallationID, Owner: connected.OwnerID, ID: connected.RepositoryID,
+		})
+		if err == nil {
+			answer <- metadata
+		}
+		close(answer)
+	}()
+	select {
+	case metadata := <-answer:
+		if form.Title == "" && validRequestText(metadata.Title, maxApplicationTitle, false) {
+			form.Title = metadata.Title
+		}
+		if form.Address == "" && validApplicationAddress(metadata.Homepage) {
+			form.Address = metadata.Homepage
+		}
+	case <-ctx.Done():
+	}
+
+	current, err := b.foundation.connectedRepositories(r.Context(), client.principal, client.workspace)
+	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
+	}
+	if !slices.Contains(current, connected) {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	page.Starter = form
+	b.writeRepositories(w, r, client, http.StatusOK, page)
+}
+
 func (b *browser) renderRepositoryChoices(w http.ResponseWriter, r *http.Request, client repositoryClient, status int, choices []repository.Choice, problem repositoryProblem) {
 	page := b.repositoriesFrame(r, nosurf.Token(r))
 	page.Choosing, page.Choices, page.Problem = true, choices, problem
@@ -537,17 +592,12 @@ func (b *browser) renderRepositoryChoices(w http.ResponseWriter, r *http.Request
 func (b *browser) writeRepositories(w http.ResponseWriter, r *http.Request, client repositoryClient, status int, page repositoriesPage) {
 	page.ClientTasks = b.clientTasks(r.Context(), "contact")
 	page.ClientTasks.Current = "location"
-	page.CanPreview = len(page.Connected) > 0 && b.foundation.requestsReady(r.Context())
 	var body bytes.Buffer
 	if b.templates().ExecuteTemplate(&body, "repositories.html", page) != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
 	if !b.foundation.repositoriesReady(r.Context()) {
-		http.NotFound(w, r)
-		return
-	}
-	if page.Preview != nil && !b.repositoryPreviewCurrent(r.Context(), client.principal, client.workspace, page.Preview.Source) {
 		http.NotFound(w, r)
 		return
 	}
@@ -600,7 +650,7 @@ func (b *browser) namedRepositories(ctx context.Context, stored []customerReposi
 	}
 	shown := make([]connectedRepository, 0, len(stored))
 	for _, one := range stored {
-		shown = append(shown, connectedRepository{ID: one.RepositoryID, Name: names[one.RepositoryID]})
+		shown = append(shown, connectedRepository{ID: one.RepositoryID, Name: names[one.RepositoryID], connection: one})
 	}
 	slices.SortStableFunc(shown, func(a, b connectedRepository) int { return cmp.Compare(a.Name, b.Name) })
 	return shown
